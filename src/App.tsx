@@ -10,7 +10,6 @@ import {
   BrainCircuit, ChevronRight, Award, Zap, Trees
 } from 'lucide-react';
 import { PHYSICS_TUTOR_PROMPT, getStepPrompt } from './prompts';
-import { KnowledgeTree } from './components/KnowledgeTree';
 import { callAI } from './llm';
 import type { Config } from './llm';
 import { clsx, type ClassValue } from 'clsx';
@@ -442,22 +441,15 @@ export default function App() {
         )}
 
         {currentView === 'knowledge' && (
-          <div className="flex-1 flex flex-col p-6 md:p-10 h-full overflow-hidden">
-            <div className="mb-6">
-               <h2 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-                 <Trees className="text-green-600" />
-                 悟理物理森林
-               </h2>
-               <p className="text-gray-500 mt-2 text-lg">基于 6 本教材构建的知识森林，点亮你的每一颗物理果实。</p>
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-6">
+            <div className="p-8 bg-green-50 rounded-[2.5rem] text-green-600 shadow-inner -rotate-3">
+              <Trees size={64} />
             </div>
-            <div className="flex-1 min-h-0">
-              <KnowledgeTree 
-                masteredTags={learningRecords
-                  .filter(r => r.masteryLevel >= 2)
-                  .map(r => r.doubt + r.variantQuestion)
-                } 
-              />
+            <div>
+              <h2 className="text-3xl font-black text-gray-900">知识技能树</h2>
+              <p className="text-gray-500 max-w-md mt-4 text-lg">正在构建你的物理成长森林，个性化知识图谱即将上线。</p>
             </div>
+            <button onClick={() => setCurrentView('tutor')} className="px-8 py-4 bg-gray-900 text-white rounded-2xl font-bold hover:bg-green-600 transition-all">返回主页</button>
           </div>
         )}
 
