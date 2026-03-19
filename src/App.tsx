@@ -75,7 +75,7 @@ export default function App() {
   });
   const [activeReviewIndex, setActiveReviewIndex] = useState(0);
   const [showSolution, setShowSolution] = useState(false);
-  const [knowledgeMastery, setKnowledgeMastery] = useState<
+  const [knowledgeMastery] = useState<
     Record<string, number>
   >(() => {
     const saved = localStorage.getItem("wuli_ai_mastery");

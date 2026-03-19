@@ -15,7 +15,6 @@ import {
   BookOpen,
   CheckCircle2,
   AlertCircle,
-  Circle,
 } from "lucide-react";
 import {
   PHYSICS_NODES,
@@ -24,11 +23,7 @@ import {
   MASTERY_INFO,
   computeAllMastery,
 } from "../data/treeData";
-import type {
-  KnowledgeNode,
-  KnowledgeEdge,
-  MasteryLevel,
-} from "../data/treeData";
+import type { KnowledgeNode, MasteryLevel } from "../data/treeData";
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -326,7 +321,13 @@ export const KnowledgeTree: React.FC<KnowledgeTreeProps> = ({
     (link: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
       const source = link.source as RuntimeNode;
       const target = link.target as RuntimeNode;
-      if (source?.x == null || target?.x == null) return;
+      if (
+        source?.x == null ||
+        source?.y == null ||
+        target?.x == null ||
+        target?.y == null
+      )
+        return;
 
       const sm = masteryRef.current[source.id] || 0;
       const tm = masteryRef.current[target.id] || 0;
