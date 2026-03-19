@@ -8,6 +8,7 @@ import {
   MessageSquare,
   CalendarCheck,
   Library,
+  PlusCircle,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { ViewType } from "../types";
@@ -18,6 +19,7 @@ interface SidebarProps {
   sidebarExpanded: boolean;
   setSidebarExpanded: (v: boolean) => void;
   onViewChange?: () => void;
+  onNewSession?: () => void;
 }
 
 const navItems: { id: ViewType; icon: React.ReactNode; label: string }[] = [
@@ -34,6 +36,7 @@ export function Sidebar({
   sidebarExpanded,
   setSidebarExpanded,
   onViewChange,
+  onNewSession,
 }: SidebarProps) {
   return (
     <aside
@@ -60,6 +63,21 @@ export function Sidebar({
           {sidebarExpanded ? <ChevronLeft size={20} /> : <Menu size={20} />}
         </button>
       </div>
+
+      {onNewSession && (
+        <div className="px-3 mb-2">
+          <button
+            onClick={onNewSession}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-violet-500/15 text-violet-400 hover:bg-violet-500/25 transition-all font-semibold",
+              !sidebarExpanded && "justify-center",
+            )}
+          >
+            <PlusCircle size={20} />
+            {sidebarExpanded && <span className="text-[15px]">新对话</span>}
+          </button>
+        </div>
+      )}
 
       <nav className="flex-1 px-3 space-y-1">
         {navItems.map((item) => (
