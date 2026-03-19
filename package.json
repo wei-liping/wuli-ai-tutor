@@ -16,6 +16,7 @@
     "lucide-react": "0.476.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
+    "react-force-graph-2d": "^1.29.1",
     "react-markdown": "9.0.3",
     "react-zoom-pan-pinch": "^3.7.0",
     "rehype-katex": "7.0.1",
