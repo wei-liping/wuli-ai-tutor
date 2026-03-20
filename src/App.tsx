@@ -3,7 +3,6 @@ import "katex/dist/katex.min.css";
 import { PHYSICS_TUTOR_PROMPT, getStepPrompt } from "./prompts";
 import { callAI } from "./llm";
 import type { Config } from "./llm";
-import { DEMO_MASTERY } from "./data/treeData";
 import { QUESTION_BANK } from "./data/bankData";
 import { Sidebar } from "./components/Sidebar";
 import { SettingsView } from "./components/SettingsView";
@@ -51,7 +50,7 @@ export default function App() {
     Record<string, number>
   >(() => {
     const saved = localStorage.getItem("wuli_ai_mastery");
-    return saved ? JSON.parse(saved) : DEMO_MASTERY;
+    return saved ? JSON.parse(saved) : {};
   });
 
   const [bankProgress, setBankProgress] = useState<
