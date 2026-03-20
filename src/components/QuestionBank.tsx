@@ -7,23 +7,18 @@ import {
   ChevronRight,
   ChevronLeft,
   Star,
-  Upload,
-  Loader2,
-  Award,
-  XCircle,
-  Image as ImageIcon,
   Lightbulb,
   ChevronDown,
   ChevronUp,
   CheckCircle2,
 } from "lucide-react";
 import { cn } from "../lib/utils";
-import { callAI } from "../llm";
-import { getGradingPrompt } from "../prompts";
 import { QUESTION_BANK } from "../data/bankData";
 import { GROUP_INFO } from "../data/treeData";
 import type { Config } from "../llm";
 import type { ReviewItem, Attempt, BankQuestion, ViewType } from "../types";
+import { GradingPanel } from "./GradingPanel";
+import { MasterySelector } from "./MasterySelector";
 
 interface QuestionBankProps {
   config: Config;
@@ -53,12 +48,14 @@ export function QuestionBank({
     null,
   );
   const [activeTopicId, setActiveTopicId] = useState<string | null>(null);
-  const [answerImage, setAnswerImage] = useState<string | null>(null);
-  const [isGrading, setIsGrading] = useState(false);
-  const [gradingResult, setGradingResult] = useState<string | null>(null);
-  const [suggestedLevel, setSuggestedLevel] = useState<number | null>(null);
-  const [showStandardAnswer, setShowStandardAnswer] = useState(false);
   const [showHint, setShowHint] = useState(false);
+  const [gradingDone, setGradingDone] = useState(false);
+  const [lastSuggestedLevel, setLastSuggestedLevel] = useState<number | null>(
+    null,
+  );
+  const [lastImageData, setLastImageData] = useState<string>("");
+  const [lastGradingResult, setLastGradingResult] = useState<string>("");
+  const [showAnswer, setShowAnswer] = useState(false);
 
   const bankView: BankView = activeQuestion
     ? "question"
@@ -79,57 +76,24 @@ export function QuestionBank({
     return { done, total: topic.questions.length };
   };
 
-  const onImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => setAnswerImage(reader.result as string);
-      reader.readAsDataURL(file);
-    }
+  const resetQuestionState = () => {
+    setShowHint(false);
+    setGradingDone(false);
+    setLastSuggestedLevel(null);
+    setLastImageData("");
+    setLastGradingResult("");
+    setShowAnswer(false);
   };
 
-  const handleGrade = async () => {
-    if (!answerImage || !activeQuestion) return;
-    if (!config.apiKey) {
-      alert("请先在设置中填写 API Key");
-      onNavigate("settings");
-      return;
-    }
-
-    setIsGrading(true);
-    setGradingResult("");
-    setSuggestedLevel(null);
-
-    try {
-      const prompt = getGradingPrompt(
-        activeQuestion.content,
-        activeQuestion.solution,
-      );
-      const messages = [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: prompt },
-            { type: "image_url", image_url: { url: answerImage } },
-          ],
-        },
-      ];
-
-      let fullResponse = "";
-      for await (const chunk of callAI(messages, config)) {
-        fullResponse += chunk;
-        setGradingResult(fullResponse);
-      }
-
-      const levelMatch = fullResponse.match(/LEVEL:\s*(\d)/);
-      if (levelMatch) {
-        setSuggestedLevel(parseInt(levelMatch[1], 10));
-      }
-    } catch (err: any) {
-      alert("批改失败: " + err.message);
-    } finally {
-      setIsGrading(false);
-    }
+  const handleGradingComplete = (
+    result: string,
+    suggestedLevel: number | null,
+    imageData: string,
+  ) => {
+    setGradingDone(true);
+    setLastSuggestedLevel(suggestedLevel);
+    setLastImageData(imageData);
+    setLastGradingResult(result);
   };
 
   const handleConfirmMastery = (level: number) => {
@@ -137,9 +101,9 @@ export function QuestionBank({
 
     const attempt: Attempt = {
       id: Math.random().toString(36).substr(2, 9),
-      imageData: answerImage || "",
-      aiFeedback: gradingResult || "",
-      suggestedLevel: suggestedLevel ?? level,
+      imageData: lastImageData,
+      aiFeedback: lastGradingResult,
+      suggestedLevel: lastSuggestedLevel ?? level,
       finalLevel: level,
       timestamp: Date.now(),
     };
@@ -166,37 +130,6 @@ export function QuestionBank({
     resetQuestionState();
     setActiveQuestion(null);
   };
-
-  const resetQuestionState = () => {
-    setAnswerImage(null);
-    setGradingResult(null);
-    setSuggestedLevel(null);
-    setShowStandardAnswer(false);
-    setShowHint(false);
-  };
-
-  const MASTERY_BUTTONS = [
-    {
-      l: "完全没懂",
-      v: 0,
-      c: "bg-red-500/10 text-red-400 border-red-500/20",
-    },
-    {
-      l: "有点模糊",
-      v: 1,
-      c: "bg-orange-500/10 text-orange-400 border-orange-500/20",
-    },
-    {
-      l: "基本掌握",
-      v: 2,
-      c: "bg-violet-500/10 text-violet-400 border-violet-500/20",
-    },
-    {
-      l: "完全掌握",
-      v: 3,
-      c: "bg-green-500/10 text-green-400 border-green-500/20",
-    },
-  ];
 
   return (
     <div className="flex-1 flex flex-col p-6 md:p-12 overflow-y-auto">
@@ -509,154 +442,24 @@ export function QuestionBank({
                 </div>
               )}
 
-              {/* Upload Area */}
-              {!gradingResult && !showStandardAnswer && (
-                <div className="space-y-4">
-                  {answerImage ? (
-                    <div className="relative inline-block">
-                      <img
-                        src={answerImage}
-                        className="max-h-80 rounded-2xl border-2 border-violet-500/30 shadow-xl"
-                        alt="你的解答"
-                      />
-                      <button
-                        onClick={() => setAnswerImage(null)}
-                        className="absolute -top-3 -right-3 bg-red-500 text-white rounded-full p-1.5 hover:bg-red-600 transition-colors shadow-xl"
-                      >
-                        <XCircle size={18} />
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[#2E2A4A] rounded-2xl cursor-pointer hover:border-violet-500/50 hover:bg-violet-500/5 transition-all group">
-                      <div className="flex flex-col items-center gap-3 text-[#6B6580] group-hover:text-violet-400 transition-colors">
-                        <Upload size={40} />
-                        <span className="font-bold text-lg">
-                          拍照上传你的手写解答
-                        </span>
-                        <span className="text-sm">支持 JPG / PNG 格式</span>
-                      </div>
-                      <input
-                        type="file"
-                        className="hidden"
-                        accept="image/*"
-                        onChange={onImageChange}
-                      />
-                    </label>
-                  )}
+              {/* Grading Panel */}
+              <GradingPanel
+                key={activeQuestion.id}
+                questionContent={activeQuestion.content}
+                solution={activeQuestion.solution}
+                config={config}
+                onGradingComplete={handleGradingComplete}
+                onNavigateToSettings={() => onNavigate("settings")}
+                onShowAnswer={() => setShowAnswer(true)}
+              />
 
-                  <div className="flex gap-4">
-                    <button
-                      onClick={handleGrade}
-                      disabled={!answerImage || isGrading}
-                      className={cn(
-                        "flex-1 py-5 rounded-2xl font-black text-xl transition-all active:scale-95 shadow-xl flex items-center justify-center gap-3",
-                        answerImage
-                          ? "bg-violet-500 text-white hover:bg-violet-600 shadow-violet-500/20"
-                          : "bg-[#2E2A4A] text-[#6B6580] cursor-not-allowed",
-                      )}
-                    >
-                      {isGrading ? (
-                        <>
-                          <Loader2 size={24} className="animate-spin" />
-                          AI 批改中...
-                        </>
-                      ) : (
-                        <>
-                          <ImageIcon size={24} />
-                          提交批改
-                        </>
-                      )}
-                    </button>
-                    <button
-                      onClick={() => setShowStandardAnswer(true)}
-                      className="px-6 py-5 rounded-2xl font-bold text-[#9B95A8] bg-[#262240] hover:bg-[#2E2A4A] transition-all"
-                    >
-                      跳过，直接看答案
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Grading streaming result */}
-              {gradingResult && (
-                <div className="space-y-4 animate-in fade-in duration-500">
-                  <div className="p-6 bg-[#262240] rounded-2xl border border-violet-500/20">
-                    <div className="flex items-center gap-2 text-green-400 font-bold uppercase tracking-widest text-sm mb-4">
-                      <Award size={18} /> AI 批改反馈
-                    </div>
-                    <div className="prose prose-lg prose-invert max-w-none leading-loose">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkMath]}
-                        rehypePlugins={[rehypeKatex]}
-                      >
-                        {gradingResult}
-                      </ReactMarkdown>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setShowStandardAnswer(!showStandardAnswer)}
-                    className="flex items-center gap-2 text-[#9B95A8] hover:text-violet-400 font-bold transition-colors"
-                  >
-                    {showStandardAnswer ? (
-                      <ChevronUp size={18} />
-                    ) : (
-                      <ChevronDown size={18} />
-                    )}
-                    {showStandardAnswer ? "收起标准解答" : "查看标准解答"}
-                  </button>
-                </div>
-              )}
-
-              {/* Standard answer */}
-              {showStandardAnswer && (
-                <div className="p-6 bg-[#1A1726] rounded-2xl border border-[#2E2A4A] animate-in fade-in duration-300">
-                  <div className="flex items-center gap-2 text-violet-400 font-bold text-sm mb-4 uppercase tracking-widest">
-                    <Award size={16} /> 标准解答
-                  </div>
-                  <div className="prose prose-lg prose-invert max-w-none leading-loose">
-                    <ReactMarkdown
-                      remarkPlugins={[remarkMath]}
-                      rehypePlugins={[rehypeKatex]}
-                    >
-                      {activeQuestion.solution}
-                    </ReactMarkdown>
-                  </div>
-                </div>
-              )}
-
-              {/* Mastery buttons */}
-              {((!isGrading && gradingResult) || showStandardAnswer) && (
-                <div className="space-y-4 pt-4 border-t border-[#2E2A4A] animate-in slide-in-from-bottom-4 duration-500">
-                  {suggestedLevel !== null && (
-                    <p className="text-sm text-[#9B95A8]">
-                      AI 建议掌握等级：
-                      <span className="text-violet-400 font-bold ml-1">
-                        {MASTERY_BUTTONS[suggestedLevel]?.l}
-                      </span>
-                      ，你也可以自行调整：
-                    </p>
-                  )}
-                  {suggestedLevel === null && (
-                    <p className="text-sm text-[#9B95A8]">
-                      请评估你的掌握程度（未掌握的题目会加入每日练习）：
-                    </p>
-                  )}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {MASTERY_BUTTONS.map((btn) => (
-                      <button
-                        key={btn.v}
-                        onClick={() => handleConfirmMastery(btn.v)}
-                        className={cn(
-                          "py-4 px-2 rounded-2xl font-bold border transition-all active:scale-90",
-                          btn.c,
-                          suggestedLevel === btn.v && "ring-2 ring-violet-500",
-                        )}
-                      >
-                        {btn.l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              {/* Mastery selection */}
+              {(gradingDone || showAnswer) && (
+                <MasterySelector
+                  suggestedLevel={lastSuggestedLevel}
+                  onSelect={handleConfirmMastery}
+                  prompt="请评估你的掌握程度（未掌握的题目会加入每日练习）："
+                />
               )}
             </div>
           </div>

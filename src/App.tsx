@@ -4,6 +4,7 @@ import { PHYSICS_TUTOR_PROMPT, getStepPrompt } from "./prompts";
 import { callAI } from "./llm";
 import type { Config } from "./llm";
 import { DEMO_MASTERY } from "./data/treeData";
+import { QUESTION_BANK } from "./data/bankData";
 import { Sidebar } from "./components/Sidebar";
 import { SettingsView } from "./components/SettingsView";
 import { TutorView } from "./components/TutorView";
@@ -37,6 +38,7 @@ export default function App() {
   const [image, setImage] = useState<string | null>(null);
   const [showFeedbackInput, setShowFeedbackInput] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
+  const [stepStuckCount, setStepStuckCount] = useState(0); // 同一知识点卡住次数
 
   const [learningRecords, setLearningRecords] = useState<ReviewItem[]>(() => {
     const saved = localStorage.getItem("wuli_ai_records");
@@ -45,7 +47,9 @@ export default function App() {
     return parsed.map(migrateReviewItem);
   });
 
-  const [knowledgeMastery] = useState<Record<string, number>>(() => {
+  const [knowledgeMastery, setKnowledgeMastery] = useState<
+    Record<string, number>
+  >(() => {
     const saved = localStorage.getItem("wuli_ai_mastery");
     return saved ? JSON.parse(saved) : DEMO_MASTERY;
   });
@@ -56,6 +60,8 @@ export default function App() {
     const saved = localStorage.getItem("wuli_ai_bank_progress");
     return saved ? JSON.parse(saved) : {};
   });
+
+  const [sessionId, setSessionId] = useState(() => Date.now().toString());
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -75,6 +81,31 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("wuli_ai_bank_progress", JSON.stringify(bankProgress));
   }, [bankProgress]);
+
+  useEffect(() => {
+    const questionToNodes = new Map<string, string[]>();
+    QUESTION_BANK.forEach((topic) => {
+      topic.questions.forEach((q) => {
+        questionToNodes.set(q.id, topic.knowledgeNodeIds);
+      });
+    });
+
+    setKnowledgeMastery((prev) => {
+      const updated = { ...prev };
+      Object.entries(bankProgress).forEach(([questionId, progress]) => {
+        const nodeIds = questionToNodes.get(questionId);
+        if (nodeIds && progress.bestLevel >= 2) {
+          nodeIds.forEach((nodeId) => {
+            updated[nodeId] = Math.max(
+              updated[nodeId] ?? 0,
+              progress.bestLevel,
+            );
+          });
+        }
+      });
+      return updated;
+    });
+  }, [learningRecords, bankProgress]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -115,12 +146,15 @@ export default function App() {
         : `没听明白：${feedbackText}`;
       newMessages.push({
         role: "user",
-        content: getStepPrompt(isUnderstood, feedbackText),
+        content: getStepPrompt(isUnderstood, feedbackText, stepStuckCount),
         displayContent: displayFeedback,
       });
 
       if (!isUnderstood) {
         generateVariant(textToSend, feedbackText);
+        setStepStuckCount((prev) => prev + 1); // 卡住次数 +1
+      } else {
+        setStepStuckCount(0); // 学生表示懂了，重置计数
       }
 
       setShowFeedbackInput(false);
@@ -175,13 +209,13 @@ export default function App() {
   };
 
   const generateVariant = async (originalQ: string, doubtText: string) => {
-    const variantPrompt = `你是一个物理教育专家。请针对以下题目和学生的具体疑惑，生成一道相同物理模型但情景不同的变式题，并给出分步解答。
-    
+    const variantPrompt = `你是一个物理教育专家。请针对以下题目和学生的具体疑惑，生成一道针对该薄弱点的变式小题（非完整大题，确保 1-2 分钟内可完成），并给出分步解答。
+
     【原题背景】：${originalQ}
     【学生疑惑点】：${doubtText}
-    
+
     请严格按照以下格式输出（不要有任何额外文字）：
-    题目：[变式题内容]
+    题目：[变式题内容 - 针对薄弱点的小题]
     解答：[分步详细解答]`;
 
     try {
@@ -196,7 +230,7 @@ export default function App() {
       const solution = parts[1]?.trim() || "暂无详细解答";
 
       const newItem: ReviewItem = {
-        id: Math.random().toString(36).substr(2, 9),
+        id: crypto.randomUUID(),
         originalQuestion: originalQ,
         doubt: doubtText,
         variantQuestion: question,
@@ -217,15 +251,33 @@ export default function App() {
   // ── Practice mastery update with spaced repetition ──
 
   const getNextInterval = (item: ReviewItem, level: number): number => {
-    const recentAttempts = item.attempts.slice(-3);
-    const consecutiveGood = recentAttempts.filter(
-      (a) => a.finalLevel >= 2,
-    ).length;
+    const attempts = item.attempts;
+    const reviewCount = attempts.length;
 
-    if (level === 0) return 1;
-    if (level === 1) return 3;
-    if (level === 2) return consecutiveGood >= 2 ? 7 : 5;
-    return consecutiveGood >= 3 ? 14 : 7;
+    if (level === 0) return 0.5;
+    if (level === 1) return 1;
+
+    const recentAttempts = attempts.slice(-5);
+    const avgLevel =
+      recentAttempts.length > 0
+        ? recentAttempts.reduce((sum, a) => sum + a.finalLevel, 0) /
+          recentAttempts.length
+        : level;
+    const easeFactor = Math.max(1.3, 2.5 + (avgLevel - 2) * 0.3);
+
+    if (reviewCount <= 1) return level >= 2 ? 3 : 1;
+    if (reviewCount === 2) return level >= 2 ? 7 : 3;
+
+    const prevInterval =
+      item.nextReviewDate > item.createdAt
+        ? (item.nextReviewDate - Date.now()) / (24 * 60 * 60 * 1000)
+        : 7;
+    const baseInterval = Math.max(1, Math.abs(prevInterval));
+
+    if (level >= 2) {
+      return Math.min(Math.round(baseInterval * easeFactor), 90);
+    }
+    return level === 1 ? 2 : 0.5;
   };
 
   const updatePracticeMastery = (
@@ -273,6 +325,16 @@ export default function App() {
     setLearningRecords((prev) => [item, ...prev]);
   };
 
+  const handleNewSession = () => {
+    setMessages([]);
+    setInput("");
+    setImage(null);
+    setShowFeedbackInput(false);
+    setFeedbackText("");
+    setStepStuckCount(0);
+    setSessionId(Date.now().toString());
+  };
+
   // ── Image handler ──
 
   const onImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -297,6 +359,7 @@ export default function App() {
         setCurrentView={setCurrentView}
         sidebarExpanded={sidebarExpanded}
         setSidebarExpanded={setSidebarExpanded}
+        onNewSession={handleNewSession}
       />
 
       <main className="flex-1 flex flex-col relative bg-[#13111C] overflow-hidden">
@@ -321,7 +384,12 @@ export default function App() {
         )}
 
         {currentView === "mistakes" && (
-          <MistakesView onNavigateToTutor={() => setCurrentView("tutor")} />
+          <MistakesView
+            learningRecords={learningRecords}
+            onUpdateMastery={updatePracticeMastery}
+            onNavigateToTutor={() => setCurrentView("tutor")}
+            onNavigate={setCurrentView}
+          />
         )}
 
         {currentView === "bank" && (
