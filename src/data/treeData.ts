@@ -699,8 +699,8 @@ export function computeAllMastery(
       if (prereqs.length === 0) {
         result[nodeId] = 1;
       } else {
-        const allAccessible = prereqs.every((pid) => (result[pid] || 0) >= 1);
-        result[nodeId] = allAccessible ? 1 : 0;
+        const allMastered = prereqs.every((pid) => (result[pid] || 0) >= 2);
+        result[nodeId] = allMastered ? 1 : 0;
       }
     }
 

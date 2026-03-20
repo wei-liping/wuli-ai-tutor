@@ -21,6 +21,17 @@ function migrateReviewItem(item: any): ReviewItem {
   };
 }
 
+const DATA_SCHEMA_VERSION = "4";
+(function migrateDataSchema() {
+  if (localStorage.getItem("wuli_ai_data_v") === DATA_SCHEMA_VERSION) return;
+  localStorage.removeItem("wuli_ai_mastery");
+  localStorage.removeItem("wuli_ai_mastery_v");
+  localStorage.removeItem("wuli_ai_bank_progress");
+  localStorage.removeItem("wuli_ai_records");
+  localStorage.setItem("wuli_ai_data_v", DATA_SCHEMA_VERSION);
+  if (typeof window !== "undefined") window.location.reload();
+})();
+
 export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
