@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -100,7 +100,7 @@ function isDueToday(ts: number): boolean {
 
 export function MistakesView({
   learningRecords,
-  onUpdateMastery,
+  onUpdateMastery: _onUpdateMastery,
   onNavigateToTutor,
   onNavigate,
 }: MistakesViewProps) {

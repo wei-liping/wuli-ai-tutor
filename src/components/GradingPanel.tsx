@@ -40,7 +40,7 @@ export function GradingPanel({
   const [answerImage, setAnswerImage] = useState<string | null>(null);
   const [isGrading, setIsGrading] = useState(false);
   const [gradingResult, setGradingResult] = useState<string | null>(null);
-  const [suggestedLevel, setSuggestedLevel] = useState<number | null>(null);
+  const [, setSuggestedLevel] = useState<number | null>(null);
   const [showStandardAnswer, setShowStandardAnswer] = useState(false);
 
   const onImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {

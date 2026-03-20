@@ -23,7 +23,33 @@ function migrateReviewItem(item: any): ReviewItem {
 
 const DATA_SCHEMA_VERSION = "4";
 (function migrateDataSchema() {
-  if (localStorage.getItem("wuli_ai_data_v") === DATA_SCHEMA_VERSION) return;
+  const currentV = localStorage.getItem("wuli_ai_data_v");
+  // #region agent log
+  fetch("http://127.0.0.1:7486/ingest/b5c49a68-d102-4f1b-b1d4-b514ccbc2093", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Debug-Session-Id": "655777",
+    },
+    body: JSON.stringify({
+      sessionId: "655777",
+      location: "App.tsx:IIFE",
+      message: "migration check",
+      data: {
+        currentVersion: currentV,
+        targetVersion: DATA_SCHEMA_VERSION,
+        willMigrate: currentV !== DATA_SCHEMA_VERSION,
+        masteryInLS: localStorage.getItem("wuli_ai_mastery"),
+        bankProgressInLS: localStorage
+          .getItem("wuli_ai_bank_progress")
+          ?.substring(0, 200),
+      },
+      timestamp: Date.now(),
+      hypothesisId: "A",
+    }),
+  }).catch(() => {});
+  // #endregion
+  if (currentV === DATA_SCHEMA_VERSION) return;
   localStorage.removeItem("wuli_ai_mastery");
   localStorage.removeItem("wuli_ai_mastery_v");
   localStorage.removeItem("wuli_ai_bank_progress");
@@ -61,17 +87,61 @@ export default function App() {
     Record<string, number>
   >(() => {
     const saved = localStorage.getItem("wuli_ai_mastery");
-    return saved ? JSON.parse(saved) : {};
+    const parsed = saved ? JSON.parse(saved) : {};
+    // #region agent log
+    fetch("http://127.0.0.1:7486/ingest/b5c49a68-d102-4f1b-b1d4-b514ccbc2093", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "655777",
+      },
+      body: JSON.stringify({
+        sessionId: "655777",
+        location: "App.tsx:knowledgeMastery-init",
+        message: "mastery state init",
+        data: {
+          hasData: saved !== null,
+          keyCount: Object.keys(parsed).length,
+          sample: JSON.stringify(parsed).substring(0, 200),
+        },
+        timestamp: Date.now(),
+        hypothesisId: "B",
+      }),
+    }).catch(() => {});
+    // #endregion
+    return parsed;
   });
 
   const [bankProgress, setBankProgress] = useState<
     Record<string, { bestLevel: number; attempts: Attempt[] }>
   >(() => {
     const saved = localStorage.getItem("wuli_ai_bank_progress");
-    return saved ? JSON.parse(saved) : {};
+    const parsed = saved ? JSON.parse(saved) : {};
+    // #region agent log
+    fetch("http://127.0.0.1:7486/ingest/b5c49a68-d102-4f1b-b1d4-b514ccbc2093", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "655777",
+      },
+      body: JSON.stringify({
+        sessionId: "655777",
+        location: "App.tsx:bankProgress-init",
+        message: "bankProgress state init",
+        data: {
+          hasData: saved !== null,
+          keyCount: Object.keys(parsed).length,
+          sample: JSON.stringify(parsed).substring(0, 200),
+        },
+        timestamp: Date.now(),
+        hypothesisId: "B",
+      }),
+    }).catch(() => {});
+    // #endregion
+    return parsed;
   });
 
-  const [sessionId, setSessionId] = useState(() => Date.now().toString());
+  const [, setSessionId] = useState(() => Date.now().toString());
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
