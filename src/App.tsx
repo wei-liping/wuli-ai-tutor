@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import "katex/dist/katex.min.css";
 import { PHYSICS_TUTOR_PROMPT, getStepPrompt } from "./prompts";
 import { callAI } from "./llm";
@@ -11,7 +11,13 @@ import { DailyPractice } from "./components/DailyPractice";
 import { MistakesView } from "./components/MistakesView";
 import { QuestionBank } from "./components/QuestionBank";
 import { KnowledgeTree } from "./components/KnowledgeTree";
-import type { Message, ReviewItem, Attempt, ViewType } from "./types";
+import type {
+  Message,
+  ChatSession,
+  ReviewItem,
+  Attempt,
+  ViewType,
+} from "./types";
 
 function migrateReviewItem(item: any): ReviewItem {
   return {
@@ -21,35 +27,23 @@ function migrateReviewItem(item: any): ReviewItem {
   };
 }
 
+const MAX_CHAT_SESSIONS = 50;
+
+function extractChatTitle(msgs: Message[]): string {
+  const firstUser = msgs.find((m) => m.role === "user");
+  if (!firstUser) return "新对话";
+  const text =
+    firstUser.displayContent ||
+    (typeof firstUser.content === "string"
+      ? firstUser.content
+      : firstUser.content?.[0]?.text);
+  if (!text) return "新对话";
+  return text.length > 24 ? text.substring(0, 24) + "…" : text;
+}
+
 const DATA_SCHEMA_VERSION = "4";
 (function migrateDataSchema() {
-  const currentV = localStorage.getItem("wuli_ai_data_v");
-  // #region agent log
-  fetch("http://127.0.0.1:7486/ingest/b5c49a68-d102-4f1b-b1d4-b514ccbc2093", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Debug-Session-Id": "655777",
-    },
-    body: JSON.stringify({
-      sessionId: "655777",
-      location: "App.tsx:IIFE",
-      message: "migration check",
-      data: {
-        currentVersion: currentV,
-        targetVersion: DATA_SCHEMA_VERSION,
-        willMigrate: currentV !== DATA_SCHEMA_VERSION,
-        masteryInLS: localStorage.getItem("wuli_ai_mastery"),
-        bankProgressInLS: localStorage
-          .getItem("wuli_ai_bank_progress")
-          ?.substring(0, 200),
-      },
-      timestamp: Date.now(),
-      hypothesisId: "A",
-    }),
-  }).catch(() => {});
-  // #endregion
-  if (currentV === DATA_SCHEMA_VERSION) return;
+  if (localStorage.getItem("wuli_ai_data_v") === DATA_SCHEMA_VERSION) return;
   localStorage.removeItem("wuli_ai_mastery");
   localStorage.removeItem("wuli_ai_mastery_v");
   localStorage.removeItem("wuli_ai_bank_progress");
@@ -87,63 +81,25 @@ export default function App() {
     Record<string, number>
   >(() => {
     const saved = localStorage.getItem("wuli_ai_mastery");
-    const parsed = saved ? JSON.parse(saved) : {};
-    // #region agent log
-    fetch("http://127.0.0.1:7486/ingest/b5c49a68-d102-4f1b-b1d4-b514ccbc2093", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Debug-Session-Id": "655777",
-      },
-      body: JSON.stringify({
-        sessionId: "655777",
-        location: "App.tsx:knowledgeMastery-init",
-        message: "mastery state init",
-        data: {
-          hasData: saved !== null,
-          keyCount: Object.keys(parsed).length,
-          sample: JSON.stringify(parsed).substring(0, 200),
-        },
-        timestamp: Date.now(),
-        hypothesisId: "B",
-      }),
-    }).catch(() => {});
-    // #endregion
-    return parsed;
+    return saved ? JSON.parse(saved) : {};
   });
 
   const [bankProgress, setBankProgress] = useState<
     Record<string, { bestLevel: number; attempts: Attempt[] }>
   >(() => {
     const saved = localStorage.getItem("wuli_ai_bank_progress");
-    const parsed = saved ? JSON.parse(saved) : {};
-    // #region agent log
-    fetch("http://127.0.0.1:7486/ingest/b5c49a68-d102-4f1b-b1d4-b514ccbc2093", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Debug-Session-Id": "655777",
-      },
-      body: JSON.stringify({
-        sessionId: "655777",
-        location: "App.tsx:bankProgress-init",
-        message: "bankProgress state init",
-        data: {
-          hasData: saved !== null,
-          keyCount: Object.keys(parsed).length,
-          sample: JSON.stringify(parsed).substring(0, 200),
-        },
-        timestamp: Date.now(),
-        hypothesisId: "B",
-      }),
-    }).catch(() => {});
-    // #endregion
-    return parsed;
+    return saved ? JSON.parse(saved) : {};
   });
 
-  const [, setSessionId] = useState(() => Date.now().toString());
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>(() => {
+    const saved = localStorage.getItem("wuli_ai_chat_sessions");
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const activeChatIdRef = useRef<string | null>(null);
+  activeChatIdRef.current = activeChatId;
 
   // Persistence
   useEffect(() => {
@@ -161,6 +117,33 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("wuli_ai_bank_progress", JSON.stringify(bankProgress));
   }, [bankProgress]);
+
+  useEffect(() => {
+    localStorage.setItem("wuli_ai_chat_sessions", JSON.stringify(chatSessions));
+  }, [chatSessions]);
+
+  const syncCurrentSession = useCallback(() => {
+    const id = activeChatIdRef.current;
+    if (!id) return;
+    setChatSessions((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              messages,
+              title: extractChatTitle(messages) || s.title,
+              updatedAt: Date.now(),
+            }
+          : s,
+      ),
+    );
+  }, [messages]);
+
+  useEffect(() => {
+    if (!isTyping && activeChatId && messages.length > 0) {
+      syncCurrentSession();
+    }
+  }, [isTyping, activeChatId, messages.length, syncCurrentSession]);
 
   useEffect(() => {
     const questionToNodes = new Map<string, string[]>();
@@ -204,6 +187,22 @@ export default function App() {
       alert("请先在设置中填写 API Key");
       setCurrentView("settings");
       return;
+    }
+
+    if (!activeChatIdRef.current) {
+      const newId = crypto.randomUUID();
+      const newSession: ChatSession = {
+        id: newId,
+        title: "新对话",
+        messages: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      setChatSessions((prev) =>
+        [newSession, ...prev].slice(0, MAX_CHAT_SESSIONS),
+      );
+      setActiveChatId(newId);
+      activeChatIdRef.current = newId;
     }
 
     let newMessages: Message[] = [...messages];
@@ -406,13 +405,43 @@ export default function App() {
   };
 
   const handleNewSession = () => {
+    syncCurrentSession();
+    setActiveChatId(null);
+    activeChatIdRef.current = null;
     setMessages([]);
     setInput("");
     setImage(null);
     setShowFeedbackInput(false);
     setFeedbackText("");
     setStepStuckCount(0);
-    setSessionId(Date.now().toString());
+  };
+
+  const switchToSession = (id: string) => {
+    if (id === activeChatId) {
+      setCurrentView("tutor");
+      return;
+    }
+    syncCurrentSession();
+    const session = chatSessions.find((s) => s.id === id);
+    if (!session) return;
+    setActiveChatId(id);
+    activeChatIdRef.current = id;
+    setMessages(session.messages);
+    setCurrentView("tutor");
+    setInput("");
+    setImage(null);
+    setShowFeedbackInput(false);
+    setFeedbackText("");
+    setStepStuckCount(0);
+  };
+
+  const deleteSession = (id: string) => {
+    setChatSessions((prev) => prev.filter((s) => s.id !== id));
+    if (activeChatId === id) {
+      setActiveChatId(null);
+      activeChatIdRef.current = null;
+      setMessages([]);
+    }
   };
 
   // ── Image handler ──
@@ -440,6 +469,10 @@ export default function App() {
         sidebarExpanded={sidebarExpanded}
         setSidebarExpanded={setSidebarExpanded}
         onNewSession={handleNewSession}
+        chatSessions={chatSessions}
+        activeChatId={activeChatId}
+        onSelectSession={switchToSession}
+        onDeleteSession={deleteSession}
       />
 
       <main className="flex-1 flex flex-col relative bg-[#13111C] overflow-hidden">

@@ -5,6 +5,14 @@ export interface Message {
   isStepFinished?: boolean;
 }
 
+export interface ChatSession {
+  id: string;
+  title: string;
+  messages: Message[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Attempt {
   id: string;
   imageData: string;

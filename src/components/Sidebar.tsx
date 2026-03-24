@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Settings,
   Menu,
@@ -9,9 +9,12 @@ import {
   CalendarCheck,
   Library,
   PlusCircle,
+  ChevronDown,
+  Trash2,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { ViewType } from "../types";
+import type { ChatSession } from "../types";
 
 interface SidebarProps {
   currentView: ViewType;
@@ -20,15 +23,37 @@ interface SidebarProps {
   setSidebarExpanded: (v: boolean) => void;
   onViewChange?: () => void;
   onNewSession?: () => void;
+  chatSessions?: ChatSession[];
+  activeChatId?: string | null;
+  onSelectSession?: (id: string) => void;
+  onDeleteSession?: (id: string) => void;
 }
 
 const navItems: { id: ViewType; icon: React.ReactNode; label: string }[] = [
-  { id: "tutor", icon: <MessageSquare size={22} />, label: "获得新知" },
   { id: "bank", icon: <Library size={22} />, label: "题库闯关" },
   { id: "practice", icon: <CalendarCheck size={22} />, label: "每日练习" },
   { id: "mistakes", icon: <BookOpen size={22} />, label: "错题本" },
   { id: "knowledge", icon: <Network size={22} />, label: "知识技能树" },
 ];
+
+function formatTime(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const isToday =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (isToday)
+    return `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const isYesterday =
+    d.getFullYear() === yesterday.getFullYear() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getDate() === yesterday.getDate();
+  if (isYesterday) return "昨天";
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
 
 export function Sidebar({
   currentView,
@@ -37,7 +62,16 @@ export function Sidebar({
   setSidebarExpanded,
   onViewChange,
   onNewSession,
+  chatSessions = [],
+  activeChatId,
+  onSelectSession,
+  onDeleteSession,
 }: SidebarProps) {
+  const [tutorExpanded, setTutorExpanded] = useState(true);
+  const isTutorActive =
+    currentView === "tutor" ||
+    (tutorExpanded && chatSessions.some((s) => s.id === activeChatId));
+
   return (
     <aside
       className={cn(
@@ -79,7 +113,87 @@ export function Sidebar({
         </div>
       )}
 
-      <nav className="flex-1 px-3 space-y-1">
+      <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
+        {/* 获得新知 — collapsible with chat history */}
+        <div>
+          <button
+            onClick={() => {
+              if (sidebarExpanded) {
+                setTutorExpanded(!tutorExpanded);
+              }
+              setCurrentView("tutor");
+              onViewChange?.();
+            }}
+            className={cn(
+              "w-full flex items-center gap-4 px-3 py-3.5 rounded-xl transition-all duration-200",
+              isTutorActive
+                ? "bg-violet-500/15 text-violet-400 font-semibold"
+                : "text-[#9B95A8] hover:bg-[#262240]",
+            )}
+          >
+            <span
+              className={cn(
+                isTutorActive ? "text-violet-400" : "text-[#6B6580]",
+              )}
+            >
+              <MessageSquare size={22} />
+            </span>
+            {sidebarExpanded && (
+              <>
+                <span className="text-[15px] flex-1 text-left">获得新知</span>
+                {chatSessions.length > 0 && (
+                  <ChevronDown
+                    size={14}
+                    className={cn(
+                      "text-[#6B6580] transition-transform duration-200",
+                      !tutorExpanded && "-rotate-90",
+                    )}
+                  />
+                )}
+              </>
+            )}
+          </button>
+
+          {/* Chat history list */}
+          {sidebarExpanded && tutorExpanded && chatSessions.length > 0 && (
+            <div className="ml-4 pl-4 border-l border-[#2E2A4A] mt-1 space-y-0.5 max-h-[40vh] overflow-y-auto scrollbar-thin">
+              {chatSessions.map((session) => (
+                <div
+                  key={session.id}
+                  className={cn(
+                    "group flex items-center gap-2 px-3 py-2 rounded-lg transition-all duration-150 cursor-pointer",
+                    session.id === activeChatId
+                      ? "bg-violet-500/10 text-violet-300"
+                      : "text-[#9B95A8] hover:bg-[#262240] hover:text-[#C8C4D0]",
+                  )}
+                  onClick={() => onSelectSession?.(session.id)}
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] truncate leading-snug">
+                      {session.title}
+                    </p>
+                    <p className="text-[11px] text-[#6B6580] mt-0.5">
+                      {formatTime(session.updatedAt)}
+                    </p>
+                  </div>
+                  {onDeleteSession && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteSession(session.id);
+                      }}
+                      className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 hover:text-red-400 rounded transition-all flex-shrink-0"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Other nav items */}
         {navItems.map((item) => (
           <button
             key={item.id}

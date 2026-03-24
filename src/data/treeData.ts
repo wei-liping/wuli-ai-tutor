@@ -663,27 +663,6 @@ export const PHYSICS_LINKS: KnowledgeEdge[] = [
 export function computeAllMastery(
   rawMastery: Record<string, number>,
 ): Record<string, MasteryLevel> {
-  // #region agent log
-  fetch("http://127.0.0.1:7486/ingest/b5c49a68-d102-4f1b-b1d4-b514ccbc2093", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Debug-Session-Id": "655777",
-    },
-    body: JSON.stringify({
-      sessionId: "655777",
-      location: "treeData.ts:computeAllMastery",
-      message: "called with rawMastery",
-      data: {
-        keyCount: Object.keys(rawMastery).length,
-        keys: Object.keys(rawMastery).slice(0, 20),
-        sample: JSON.stringify(rawMastery).substring(0, 300),
-      },
-      timestamp: Date.now(),
-      hypothesisId: "C",
-    }),
-  }).catch(() => {});
-  // #endregion
   const result: Record<string, MasteryLevel> = {};
   const prereqMap: Record<string, string[]> = {};
   const dependentMap: Record<string, string[]> = {};
